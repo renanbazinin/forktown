@@ -16,7 +16,11 @@ A season is 28 town days, about 11 real hours, so a visitor who comes back tomor
 
 `yearDayAt` turns the town day and minute into a day of the year: 0 at Spring 1, 00:00, wrapping after Winter 28. Each tree, roof, doorstep, lamp and meadow flower keeps its own schedule from a stable seed. So a change arrives over a few town days, an hour or two of real time, and never all at once at midnight. The dates below are the range those schedules span, in town time.
 
-Round crowns are broadleaves, and 45% of them flower. One conifer in four is a larch, which turns gold and drops its needles. The rest are evergreens and only ever carry snow. The trees inside the street grid are all conifers, so the larches carry autumn into the inner streets.
+Round crowns are broadleaves, and 45% of them flower. One conifer in four is a larch, which turns gold and drops its needles. The rest are evergreens and only ever carry snow. Small conifers line the streets. On open plots, groves of broadleaves and conifers share the meadow flowers. Each grove grows from the plot's address and gives way when a house moves in.
+
+Flowering shrubs along the paths stay when a house moves in. Their flowers give way to ochre leaves in autumn and caps of snow in winter.
+
+The sun casts longer shadows across lawns and paths early and late in the day. They shorten as the sun climbs, change direction as it passes overhead and fade at sunset. The map and live broadcast draw them over the cached ground, so they follow the same clock as the sky.
 
 ## Spring
 

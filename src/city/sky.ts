@@ -73,4 +73,5 @@ export function drawSky(
   // Stars are already down, so the ridge hides the lowest of them and the setting sun.
   drawHorizon(ctx, width, height, sky.daylight, minutes, snowCoverAt(yearDayAt(day, minutes)));
   ctx.restore();
+  return sky.sun;
 }

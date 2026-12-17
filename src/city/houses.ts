@@ -400,7 +400,8 @@ export function houseLook(place: HouseAppearance, night: boolean, life?: HouseLi
     (lantern?.newest ? 64 : 0) |
     (snow ? 128 : 0) |
     (onDoorstep ? 256 : 0) |
-    (ripe << 9)
+    (ripe << 9) |
+    (life?.season ? 1 << 16 : 0)
   );
 }
 /** The chimney smoke on its own, exactly where drawHouse puts it: sprites leave it out. */
@@ -680,16 +681,19 @@ export function drawHouse(
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  polygon(
-    ctx,
-    [
-      [-70, 7],
-      [0, -28],
-      [70, 7],
-      [0, 42],
-    ],
-    night ? '#5A7667' : '#BFD5A4',
-  );
+  // On the map the lawn is already under the moving shadows. Standalone previews supply
+  // their own lawn, and the planted bed lets a little of the shade through on the map.
+  if (!life?.season)
+    polygon(
+      ctx,
+      [
+        [-70, 7],
+        [0, -28],
+        [70, 7],
+        [0, 42],
+      ],
+      night ? '#5A7667' : '#BFD5A4',
+    );
   polygon(
     ctx,
     [
@@ -698,7 +702,11 @@ export function drawHouse(
       [43, 8],
       [0, 29],
     ],
-    d.garden === 'paving' ? (night ? '#808477' : '#CFC9B3') : night ? '#567253' : '#BBD395',
+    d.garden === 'paving'
+      ? night
+        ? '#808477'
+        : '#CFC9B3'
+      : (night ? '#567253' : '#BBD395') + (life?.season ? '80' : ''),
   );
   // Garden beds stay within the plot; all artwork is drawn locally.
   const bed = (i: number) => {

@@ -1,4 +1,12 @@
-import { hash, PLOTS, project, WORLD_HEIGHT, WORLD_WIDTH, type Plot } from '../lib/world';
+import {
+  hash,
+  PLOTS,
+  plotCenter,
+  project,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  type Plot,
+} from '../lib/world';
 import { AUTUMN, SUMMER, snowAt, type TownSeason } from '../lib/seasons';
 import { BLOSSOM, FOLIAGE, SNOW, pick, type Pair } from './season-palette';
 
@@ -9,7 +17,8 @@ type Ctx = CanvasRenderingContext2D;
 const meadows = new Map(
   PLOTS.map((plot) => {
     const flowers = [];
-    for (let patch = 0; patch < 3; patch++) {
+    const patches = 3 + (hash('wildflowers:' + plot.id) % 3);
+    for (let patch = 0; patch < patches; patch++) {
       const seed = hash(`meadow:${plot.id}:${patch}`);
       const angle = (seed % 628) / 100;
       const cx = Math.cos(angle) * 0.85;
@@ -24,8 +33,10 @@ const meadows = new Map(
         const year = hash(`bloom:${plot.id}:${patch}:${i}`);
         flowers.push({
           ...point,
-          height: 3 + (stem % 4),
-          color: (stem >>> 16) % 4,
+          height: 4 + (stem % 5),
+          large: (stem >>> 20) % 3 === 0,
+          // Some patches grow mostly one colour, others are mixed.
+          color: patch >= 3 ? (seed >>> 12) % 3 : (stem >>> 16) % 4,
           when: (year % 1000) / 1000,
           bare: (year >>> 12) % 3 === 0,
         });
@@ -59,6 +70,38 @@ function meadowStage(day: number, when: number): Stage {
   return snowAt(day, when) > 0.5 ? 'frost' : 'seed';
 }
 
+// Small clumps at the verge survive when a meadow becomes a garden. Keep them off the
+// doorstep, the beds and the lantern post. Only the cached ground paints these.
+export function drawVerge(ctx: Ctx, plot: Plot, night: boolean, day: number) {
+  const seed = hash('verge:' + plot.id);
+  const count = seed % 4;
+  if (!count) return;
+  const centre = plotCenter(plot);
+  const side = seed & 16 ? 1 : -1;
+  const stage = meadowStage(day, ((seed >>> 8) % 1000) / 1000);
+  const leaf = stage === 'seed' ? FOLIAGE.ochre : FOLIAGE.fresh;
+  const x = centre.x + side * (62 + ((seed >>> 20) % 13));
+  const y = centre.y + (side > 0 ? 12 : -4);
+  for (let i = count - 1; i >= 0; i--) {
+    const bx = x - side * i * 9,
+      by = y + side * i * 4;
+    const h = 6 + ((seed >>> (i * 3)) % 6);
+    ctx.fillStyle = '#273F312D';
+    ctx.fillRect(bx - 6, by - 2, 15, 4);
+    ctx.fillStyle = pick(leaf.leaf, night);
+    ctx.fillRect(bx - 6, by - h + 3, 12, h - 3);
+    ctx.fillRect(bx - 4, by - h, 8, h);
+    ctx.fillStyle = pick(stage === 'frost' ? SNOW.top : leaf.light, night);
+    ctx.fillRect(bx - 4, by - h, 7, 3);
+    ctx.fillRect(bx - 6, by - h + 3, 4, 2);
+    if (stage === 'spring' || stage === 'summer') {
+      ctx.fillStyle = pick(seed & 32 ? BLOSSOM.pink : BLOSSOM.white, night);
+      ctx.fillRect(bx + 2, by - h + 3, 3, 2);
+      ctx.fillRect(bx - 3, by - h + 1, 2, 2);
+    }
+  }
+}
+
 export function drawMeadow(ctx: Ctx, plot: Plot, night: boolean, season?: TownSeason) {
   const colors = night
     ? ['#AABBA2', '#AFAB82', '#998AAB', '#71907A']
@@ -79,7 +122,8 @@ export function drawMeadow(ctx: Ctx, plot: Plot, night: boolean, season?: TownSe
         : stage === 'frost'
           ? pick(SNOW.frost, night)
           : pick(HEADS[stage][flower.color], night);
-    ctx.fillRect(x - 1, y - flower.height, 3, 2);
+    if (flower.large && !dry) ctx.fillRect(x - 2, y - flower.height, 5, 3);
+    else ctx.fillRect(x - 1, y - flower.height, 3, 2);
     if (flower.color === 0) {
       ctx.fillRect(x, y - flower.height - 1, 1, 4);
       if (stage === 'frost') continue;

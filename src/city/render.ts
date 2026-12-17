@@ -1,5 +1,7 @@
 import { drawZoo, zooSignHit, ZOO_SIGN_DEPTH } from './zoo';
 import { drawSky } from './sky';
+import { GROVES, houseShadow, sunlight, treeShadow } from './landscape';
+import { drawStreets } from './streets';
 import { drawFarm, drawFarmGround, drawUfo } from './farm';
 import { FARM, insideFarm, isFarmPlot } from '../lib/farm';
 import { insideZoo, isZooPlot, ZOO_VENUE } from '../lib/zoo';
@@ -24,7 +26,7 @@ import { housePainter } from './house-sprites';
 import { drawResident, drawResidentSpeech, residentReach } from './residents';
 import { drawSeasonalErrandProps, seasonalErrandProps } from './seasonal-errands';
 import { drawVenue, venueBounds } from './venues';
-import { drawBirds, drawMeadow } from './ambience';
+import { drawBirds, drawMeadow, drawVerge } from './ambience';
 import { drawTownTree } from './trees';
 import { drawFireflies, drawSeasonLight, drawSnowfall } from './weather';
 import { groundTuft, riverGlint } from './season-ground';
@@ -111,6 +113,7 @@ type Palette = {
   earth: string;
   edge: string;
   road: string;
+  lane: string;
   roadEdge: string;
   water: string;
   waterLight: string;
@@ -316,11 +319,12 @@ const trees = terrain.flatMap(({ x, y, point }) => {
   return result;
 });
 export const DAY: Palette = {
-  grass: '#B9CF9B',
-  grassAlt: '#B4CA94',
+  grass: '#B0CA91',
+  grassAlt: '#ABC78D',
   earth: '#A99C70',
   edge: '#879B68',
-  road: '#E4D9B9',
+  road: '#E7D6AF',
+  lane: '#D9D1A8',
   roadEdge: '#C3BD95',
   water: '#A1C9C9',
   waterLight: '#C1DCDC',
@@ -334,7 +338,8 @@ export const NIGHT: Palette = {
   grassAlt: '#4D685E',
   earth: '#3B514B',
   edge: '#344C43',
-  road: '#829080',
+  road: '#839287',
+  lane: '#748979',
   roadEdge: '#596F63',
   water: '#466E7B',
   waterLight: '#668F9B',
@@ -433,7 +438,8 @@ export function renderCity({
   football = footballAt(minutes, day),
 }: RenderOptions) {
   ctx.clearRect(0, 0, width, height);
-  drawSky(ctx, width, height, day, minutes);
+  const sun = drawSky(ctx, width, height, day, minutes);
+  const light = sunlight(sun);
   // The Riverside's sky extras (the summer meteors), in screen space over the sky.
   for (const painter of PAINTERS) painter.sky?.(ctx, { day, minutes, night, width, height });
   const p = night ? NIGHT : DAY;
@@ -578,25 +584,27 @@ export function renderCity({
       ],
       p.grass,
     );
+    drawStreets(ctx, p.road, p.lane);
     for (const { x, y, point: pt, seed, road } of terrain) {
       if (!near(pt, 60, 24, 24)) continue;
       if (insideMillpond({ x, y })) continue;
-      if (seed % 4 === 0) diamond(ctx, pt.x, pt.y, 38, 19, p.grassAlt);
+      if (!road && seed % 4 === 0) diamond(ctx, pt.x, pt.y, 38, 19, p.grassAlt);
       if (x === WORLD_WIDTH - 2 || (x === WORLD_WIDTH - 1 && y < 8)) {
         diamond(ctx, pt.x, pt.y, 38, 19, p.water);
         const glint = riverGlint(p.waterLight, night, season, seed);
         rect(ctx, pt.x - 12 + (seed % 16), pt.y, 12, 1, glint);
         if (y % 3 === 0) rect(ctx, pt.x + 3, pt.y + 6, 7, 1, glint);
       } else if (road) {
-        diamond(ctx, pt.x, pt.y, 38, 19, p.roadEdge);
-        diamond(ctx, pt.x, pt.y - 1, 36, 18, p.road);
-        if (seed % 3 === 0) rect(ctx, pt.x + (seed % 10) - 5, pt.y + 4, 2, 1, p.roadEdge);
+        const gx = pt.x + (seed % 17) - 8;
+        const gy = pt.y + ((seed >>> 8) % 9) - 4;
+        rect(ctx, gx, gy, 2 + (seed % 4), 1.5, p.roadEdge);
+        if (seed % 3 === 0) rect(ctx, gx - 4, gy + 2, 3, 1.5, night ? '#94A396' : '#EEE3C4');
         if (x % BLOCK_SIZE === 1 && y % BLOCK_SIZE === 1)
           drawCommitStone(ctx, pt.x, pt.y, night, FORK_CORNERS.has(`${x},${y}`));
       } else if (seed % 2) {
         for (let k = 0; k < 3; k++) {
-          const gx = pt.x - 19 + ((seed >> (k * 3)) % 35),
-            gy = pt.y - 5 + ((seed >> (k * 2)) % 10);
+          const gx = pt.x - 19 + ((seed >>> (k * 3)) % 35),
+            gy = pt.y - 5 + ((seed >>> (k * 2)) % 10);
           const tuft = groundTuft(seed, k, night, season);
           rect(ctx, gx, gy, tuft.w, tuft.h, tuft.fill);
         }
@@ -623,7 +631,7 @@ export function renderCity({
       const active = selectedPlot === plot.id;
       const hover = hoveredPlot === plot.id;
       if (occupied) {
-        diamond(ctx, pt.x, pt.y, 105, 52.5, night ? '#577468' : '#BFD5A4');
+        diamond(ctx, pt.x, pt.y, 105, 52.5, night ? '#577468' : '#B7D097');
         if (plot.id === FORK_PLOT) drawForkPlaza(ctx, pt.x, pt.y, night);
         // A short footpath connects the front of the lawn to the street. A home's own stepping
         // stones run from its door, so the path carries on in the same line and step, two more
@@ -647,6 +655,8 @@ export function renderCity({
           }
       }
       if (!occupied) drawMeadow(ctx, plot, night, season);
+      if (!tubePlot && (!occupied || byPlot.has(plot.id)))
+        drawVerge(ctx, plot, night, season.groundDay);
       if (active || hover) diamond(ctx, pt.x, pt.y, 108, 54, night ? '#B5C59B40' : '#F4EDCD80');
       if (!occupied && !tubePlot && (showPlots || hover || active)) {
         const corners = [
@@ -760,13 +770,16 @@ export function renderCity({
       'ground',
     );
   }
-  for (const { point, depth, scale, seed } of trees) {
-    if (!visible(point, 38, 80, 18)) continue;
+  const plantTree = ({ point, depth, scale, seed }: (typeof trees)[number]) => {
+    if (!visible(point, 74, 80, 32)) return;
+    treeShadow(ctx, point, light, scale, seed);
     objects.push({
       depth,
       paint: () => drawTownTree(ctx, point.x, point.y, scale, p, seed, season),
     });
-  }
+  };
+  for (const tree of trees) plantTree(tree);
+  for (const tree of GROVES) if (!byPlot.has(tree.plot)) plantTree(tree);
   for (const venue of VENUES) {
     // Only the green and the stage are drawn here; every other venue has its own painter.
     if (venue.kind !== 'green' && venue.kind !== 'stage') continue;
@@ -786,6 +799,7 @@ export function renderCity({
         depth: forkPlot.x + forkPlot.y,
         register,
         lit: litCount,
+        light,
         taleId: tale?.placeId,
         night,
         leaf: p.leaf,
@@ -800,6 +814,8 @@ export function renderCity({
     // Like the trees, a house off screen is skipped: its box holds the roof, the sign, the
     // lantern post and the chimney smoke.
     const reach = houseReach(place);
+    if (visible(pt, 140, 20, 50))
+      houseShadow(ctx, pt, light, 29 * HOUSE_SCALE, (reach.height + 16) * HOUSE_SCALE);
     if (
       !visible(pt, reach.right * HOUSE_SCALE, reach.top * HOUSE_SCALE, reach.bottom * HOUSE_SCALE)
     )

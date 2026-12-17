@@ -1,4 +1,5 @@
 import type { LanternRegister } from '../lib/lanterns';
+import type { Light } from './landscape';
 import { hash } from '../lib/world';
 import { drawGlow, LIGHT } from './glow';
 import { tint } from './houses';
@@ -212,6 +213,7 @@ type ForkOptions = {
   /** The plot's depth, plot.x + plot.y. */
   depth: number;
   register: LanternRegister;
+  light?: Light;
   /** How many lanterns are lit, in register order. */
   lit: number;
   taleId?: string;
@@ -244,7 +246,9 @@ function drawTree(ctx: Ctx, o: ForkOptions) {
     barkLight = night ? '#6E6452' : '#A88B63',
     barkDark = night ? '#463F36' : '#6F583D';
   ctx.beginPath();
-  ctx.ellipse(6, 3, 58, 15, 0, 0, Math.PI * 2);
+  // Keep the moving shade inside the plaza and let it settle under the tree at sunset.
+  const drift = o.light ? o.light.x * o.light.opacity * 85 : 0;
+  ctx.ellipse(2 + drift, 3, 50, 15, 0, 0, Math.PI * 2);
   ctx.fillStyle = night ? '#0B171530' : '#23341B2A';
   ctx.fill();
   rect(ctx, -14, -3, 8, 5, bark);
