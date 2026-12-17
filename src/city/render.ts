@@ -23,7 +23,7 @@ import {
   underPorchRoof,
 } from './houses';
 import { housePainter } from './house-sprites';
-import { drawResident, drawResidentSpeech, residentReach } from './residents';
+import { drawResident, drawResidentSpeech, residentReach, UMBRELLA_LIFT } from './residents';
 import { drawSeasonalErrandProps, seasonalErrandProps } from './seasonal-errands';
 import { drawVenue, venueBounds } from './venues';
 import { drawBirds, drawMeadow, drawVerge } from './ambience';
@@ -31,7 +31,15 @@ import { drawTownTree } from './trees';
 import { drawFireflies, drawSeasonLight, drawSnowfall } from './weather';
 import { groundTuft, riverGlint } from './season-ground';
 import { SNOW, pick } from './season-palette';
-import { seedFraction, snowAt, townSeasonAt } from '../lib/seasons';
+import { rainAt, seedFraction, snowAt, townSeasonAt } from '../lib/seasons';
+import {
+  drawRain,
+  drawWetStreets,
+  reflectHome,
+  reflectLight,
+  reflectWalker,
+  roofDrips,
+} from './rain';
 import { paintGroundLayer, type GroundArea } from './ground-cache';
 import {
   drawFootball,
@@ -166,6 +174,20 @@ export const MIN_FADE = 0.02;
 /** Whether a neighbor is out to be drawn and clicked: walking, and not faded out in the doorway. */
 export const residentShown = (resident: Pick<ResidentState, 'activity' | 'fade'>) =>
   resident.activity === 'stroll' && (resident.fade ?? 1) >= MIN_FADE;
+// Each free-handed walker opens an umbrella at a slightly different point in the shower.
+// Use the same decision for the drawing and for clicks on the canopy.
+function umbrellaFor(resident: ResidentState, rain: number) {
+  if (
+    !rain ||
+    resident.pose ||
+    resident.lot ||
+    resident.carry ||
+    resident.errand ||
+    resident.transit
+  )
+    return undefined;
+  return rain > 0.06 + 0.34 * seedFraction(resident.id) ? hash(resident.id) : undefined;
+}
 const residentDepth = (resident: ResidentState) => {
   const ground = residentGround(resident);
   return ground.x + ground.y;
@@ -438,7 +460,8 @@ export function renderCity({
   football = footballAt(minutes, day),
 }: RenderOptions) {
   ctx.clearRect(0, 0, width, height);
-  const sun = drawSky(ctx, width, height, day, minutes);
+  const weather = rainAt(day, minutes);
+  const sun = drawSky(ctx, width, height, day, minutes, weather.clouds);
   const light = sunlight(sun);
   // The Riverside's sky extras (the summer meteors), in screen space over the sky.
   for (const painter of PAINTERS) painter.sky?.(ctx, { day, minutes, night, width, height });
@@ -693,6 +716,7 @@ export function renderCity({
     drawTubeGround(ctx, tube);
   };
   paintGroundLayer(ctx, groundKey, paintGround, marks);
+  drawWetStreets(ctx, weather, minutes, night, visible);
   // Riders in the glass behind the tree line: every edge tree stands in front of them.
   drawTubeTraffic(ctx, tube);
   // The Riverside's floor paint (rugs, wakes, the stubble shadow): under everything sorted.
@@ -816,12 +840,17 @@ export function renderCity({
     const reach = houseReach(place);
     if (visible(pt, 140, 20, 50))
       houseShadow(ctx, pt, light, 29 * HOUSE_SCALE, (reach.height + 16) * HOUSE_SCALE);
+    const entry = register.byId.get(place.id);
+    if (weather.wet && visible(pt, 70, 0, 80)) {
+      reflectHome(ctx, pt, place.design.wall, place.color, weather.wet, night, minutes);
+      if (night && entry && entry.index < litCount)
+        reflectLight(ctx, pt.x - 50, pt.y + 51, weather.wet, minutes);
+    }
     if (
       !visible(pt, reach.right * HOUSE_SCALE, reach.top * HOUSE_SCALE, reach.bottom * HOUSE_SCALE)
     )
       continue;
     // Drafts are not on the register, so a local preview gets no lantern post.
-    const entry = register.byId.get(place.id);
     const lantern = entry && {
       lit: entry.index < litCount,
       tale: tale?.placeId === place.id,
@@ -831,14 +860,17 @@ export function renderCity({
     const home = residentsByHome.get(place.id);
     objects.push({
       depth: houseDepth(plot),
-      paint: () =>
+      paint: () => {
         paintHouse(place, pt.x, pt.y, night, HOUSE_SCALE, {
           minutes,
           activity: home?.activity,
           lantern,
           season,
           door: home?.door,
-        }),
+        });
+        if (weather.rain)
+          roofDrips(ctx, pt, HOUSE_SCALE, reach.height, hash(place.id), minutes, weather.rain);
+      },
     });
   }
   // After the lanterns, the lamps carry the light outward from the Fork. Each pole stands on a
@@ -848,8 +880,9 @@ export function renderCity({
     const pt = project(foot.x, foot.y);
     // The head hangs `up` px higher on a tall lamp, and its glow with it.
     const up = LAMP_LIFTS[i];
-    if (!visible(pt, 26, 57 + up, 2) || lampBlocksGoal(x + 0.5, y + 0.5)) return;
+    if (!visible(pt, 26, 57 + up, 18) || lampBlocksGoal(x + 0.5, y + 0.5)) return;
     const lit = night && lampOn(distance, minutes);
+    if (lit && weather.wet) reflectLight(ctx, pt.x + 1, pt.y + 7, weather.wet, minutes);
     const snow = snowAt(season.yearDay, LAMP_SNOW[i]);
     objects.push({
       depth: foot.x + foot.y,
@@ -884,15 +917,19 @@ export function renderCity({
     // Walkers off screen are skipped too. The ring round a followed one, 10px either way and 7px
     // below the feet, gets the same 2px to spare.
     const reach = residentReach(ctx, resident.resident, resident);
+    const umbrella = umbrellaFor(resident, weather.rain);
+    const speechLift = umbrella === undefined ? 0 : UMBRELLA_LIFT;
     if (
       !visible(
         pt,
         Math.max(reach.x * RESIDENT_SCALE, 12),
-        reach.above * RESIDENT_SCALE,
-        Math.max(reach.below * RESIDENT_SCALE, 9),
+        (reach.above + speechLift) * RESIDENT_SCALE,
+        Math.max(reach.below * RESIDENT_SCALE, 12),
       )
     )
       continue;
+    if (weather.wet && isRoad(Math.floor(feet.x), Math.floor(feet.y)))
+      reflectWalker(ctx, pt, resident.resident.outfit, weather.wet, resident.walkPhase);
     objects.push({
       depth: residentDepth(resident),
       paint: () => {
@@ -909,11 +946,13 @@ export function renderCity({
         if (seen >= 1 && !eave)
           return drawResident(ctx, resident.resident, pt.x, pt.y, RESIDENT_SCALE, resident, {
             night,
+            umbrella,
           });
         seeThrough(ctx, pt.x, pt.y, FIGURE_REACH, seen, (target) =>
           drawResident(target, resident.resident, pt.x, pt.y, RESIDENT_SCALE, resident, {
             speech: false,
             night,
+            umbrella,
           }),
         );
         if (eave)
@@ -924,7 +963,14 @@ export function renderCity({
         if (resident.greeting || resident.duckLove) {
           const alpha = ctx.globalAlpha;
           ctx.globalAlpha = alpha * seen;
-          drawResidentSpeech(ctx, resident.resident, pt.x, pt.y, RESIDENT_SCALE, resident);
+          drawResidentSpeech(
+            ctx,
+            resident.resident,
+            pt.x,
+            pt.y - speechLift * RESIDENT_SCALE,
+            RESIDENT_SCALE,
+            resident,
+          );
           ctx.globalAlpha = alpha;
         }
       },
@@ -948,8 +994,9 @@ export function renderCity({
   drawUfo(ctx, minutes, day, ufoPlaces);
   ctx.restore();
   drawSnowfall(ctx, width, height, season, night);
-  drawGoldenHour(ctx, width, height, minutes);
+  drawGoldenHour(ctx, width, height, minutes, weather.clouds);
   drawSeasonLight(ctx, width, height, season, night);
+  drawRain(ctx, width, height, camera, weather, minutes, night);
 }
 
 /** Each roster's houses, frontmost first (worked out once per list, not on every pointer move). */
@@ -1094,7 +1141,8 @@ export function cityHit(
     depth = tube.depth;
     target = { kind: 'place', id: tube.id };
   }
-  // the last resident in the input wins ties (the drawing sort is stable). Riders in the glass
+  const { rain } = rainAt(moment.day, moment.minutes);
+  // The last resident in the input wins ties (the drawing sort is stable). Riders in the glass
   // and figures in a stack are never hit: clicking them selects the line.
   for (const resident of residents) {
     if (
@@ -1105,7 +1153,15 @@ export function cityHit(
       continue;
     const feet = residentGround(resident);
     const p = project(feet.x, feet.y);
-    if (Math.abs(point.x - p.x) < 9 && point.y > p.y - 28 && point.y < p.y + 5) {
+    const dx = point.x - p.x,
+      rise = (p.y - point.y) / RESIDENT_SCALE;
+    const left = resident.facing === 'sw' || resident.facing === 'nw';
+    const canopy =
+      rise >= 24 &&
+      rise <= 37 &&
+      Math.abs(dx / RESIDENT_SCALE - (left ? -3 : 3)) <= (rise > 32 ? 8 : 14) &&
+      umbrellaFor(resident, rain) !== undefined;
+    if (canopy || (Math.abs(dx) < 9 && point.y > p.y - 28 && point.y < p.y + 5)) {
       target = { kind: 'resident', id: resident.id };
       depth = residentDepth(resident);
     }

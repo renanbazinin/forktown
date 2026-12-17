@@ -22,6 +22,12 @@ Flowering shrubs along the paths stay when a house moves in. Their flowers give 
 
 The sun casts longer shadows across lawns and paths early and late in the day. They shorten as the sun climbs, change direction as it passes overhead and fade at sunset. The map and live broadcast draw them over the cached ground, so they follow the same clock as the sky.
 
+## Passing showers
+
+Open the town almanac on a rainy day to see the shower's start and end in town time. Spring has a 62% chance of a shower each day, summer 24% and autumn 68%. Winter keeps its snow. The forecast uses the absolute town day, so everyone sees the same weather and the pattern varies from year to year.
+
+Cloud shade moves in before the first drops. A shower lasts 150–240 real seconds. Walkers open umbrellas at slightly different times, leaving their hands free for errands and other activities. Water drips from the eaves, puddles ripple and wet streets reflect houses, walkers and lights. The roads take another 105 real seconds to dry. Pausing the town freezes the weather too.
+
 ## Spring
 
 - **Spring 1–6, leaf-out.** Every broadleaf and larch starts the year bare. Each leafs out over two town days, starting between Spring 1, 14:24 and Spring 4, 02:24, so the whole town is in leaf by Spring 7. The new leaves are a step lighter (`FOLIAGE.fresh`) and settle into summer green over Spring 7–14.

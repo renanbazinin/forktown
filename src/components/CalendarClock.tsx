@@ -7,6 +7,7 @@ import type { EveningTale, LanternHour } from '../lib/lanterns';
 import type { Place } from '../lib/schema';
 import { realWait } from '../lib/evening-copy';
 import { seasonNote } from '../lib/season-copy';
+import { showerForDay } from '../lib/seasons';
 import LanternGlyph from './LanternGlyph';
 import '../calendar.css';
 import '../stories.css';
@@ -40,6 +41,7 @@ export default function CalendarClock({
 }) {
   const id = useId();
   const calendar = townCalendarAt(clock.day, clock.minutes);
+  const shower = showerForDay(clock.day);
   const told = evening?.tale && evening.places.find((place) => place.id === evening.tale?.placeId);
   return (
     <>
@@ -88,6 +90,16 @@ export default function CalendarClock({
             <span>
               {Math.round(calendar.illumination * 100)}% illuminated · a 28-day lunar cycle
             </span>
+            {shower && (
+              <span>
+                Rain {timeLabel(shower.start)}–{timeLabel(shower.end)} ·{' '}
+                {clock.minutes < shower.start
+                  ? 'expected'
+                  : clock.minutes < shower.end
+                    ? 'raining now'
+                    : 'cleared'}
+              </span>
+            )}
           </div>
         </div>
         {evening && (

@@ -8,6 +8,37 @@ import { CARRY_SPRITES } from './carry-items';
 import { pick, SNOW, type Pair } from './season-palette';
 
 const GREETING_FONT = '10px "Space Mono", monospace';
+export const UMBRELLA_LIFT = 12;
+const CANOPIES = ['#DB614F', '#429EA1', '#E7AE42', '#8F78BF', '#4683B6', '#DC7E9D'];
+
+// Mirrored with the walker. The shaft stays clear of the face and the brim of a hat.
+function umbrella(ctx: CanvasRenderingContext2D, seed: number, bob: number, dim: number) {
+  const cloth = CANOPIES[seed % CANOPIES.length];
+  ctx.fillStyle = tint('#594D48', dim);
+  ctx.fillRect(6, bob - 25, 1, 20);
+  ctx.fillRect(4, bob - 6, 3, 1);
+  ctx.fillRect(4, bob - 7, 1, 2);
+  ctx.fillRect(2, bob - 37, 2, 3);
+  ctx.fillStyle = tint(cloth, dim - 43);
+  ctx.fillRect(-11, bob - 27, 28, 2);
+  for (const x of [-11, -4, 3, 10]) ctx.fillRect(x + 1, bob - 25, 5, 1);
+  ctx.fillStyle = tint(cloth, dim);
+  ctx.fillRect(-10, bob - 29, 26, 3);
+  ctx.fillRect(-8, bob - 31, 22, 2);
+  ctx.fillRect(-5, bob - 33, 16, 2);
+  ctx.fillRect(-1, bob - 35, 8, 2);
+  ctx.fillStyle = tint(cloth, dim - 23);
+  ctx.fillRect(10, bob - 29, 6, 3);
+  ctx.fillRect(9, bob - 31, 5, 2);
+  ctx.fillRect(7, bob - 33, 4, 2);
+  ctx.fillStyle = tint(cloth, dim + 39);
+  ctx.fillRect(-4, bob - 29, 6, 3);
+  ctx.fillRect(-3, bob - 31, 6, 2);
+  ctx.fillRect(-1, bob - 33, 5, 2);
+  ctx.fillStyle = tint('#FFF1DB', dim);
+  ctx.fillRect(-6, bob - 31, 2, 1);
+  ctx.fillRect(-3, bob - 33, 3, 1);
+}
 /** How much lower, in a figure's own px, a neighbour perches on the porch chair than the bench. */
 const PORCH_SINK = 2;
 /** How much a figure's colours darken at night: as much as the roofs of the houses around it. */
@@ -187,7 +218,7 @@ export function drawResident(
    * `night: true` darkens the figure and what it holds like the dimmed houses beside it; its
    * words, a tea's steam, a chat's bubble, music notes and the shadow keep their colours.
    */
-  options: { shadow?: boolean; speech?: boolean; night?: boolean } = {},
+  options: { shadow?: boolean; speech?: boolean; night?: boolean; umbrella?: number } = {},
 ) {
   const facing = state?.facing ?? 'se';
   const back = facing === 'ne' || facing === 'nw';
@@ -251,6 +282,7 @@ export function drawResident(
     outfit = ink(resident.outfit),
     hair = ink(resident.hair);
   const outfitShadow = ink(tint(resident.outfit, -24));
+  const gripUmbrella = options.umbrella === undefined ? undefined : { x: 6, y: -10 + bob };
   // The object and its hands use one geometry. Elbows flex around a held load instead of
   // swinging through it; only the feet keep the walking stride.
   const grip = (near: boolean) => {
@@ -463,6 +495,8 @@ export function drawResident(
     carryingArm(true);
   } else if (carried) {
     carryingArm(true, carried.anchor);
+  } else if (gripUmbrella) {
+    carryingArm(true, gripUmbrella);
   } else if (move) {
     mobArm(move.near, true);
   } else if (cheering || (disco && stride <= 0)) {
@@ -550,6 +584,10 @@ export function drawResident(
   }
   if (carried && !carried.behind) carriedItem();
   if (carried) carryingHand(true, carried.anchor);
+  if (gripUmbrella && options.umbrella !== undefined) {
+    umbrella(ctx, options.umbrella, bob, dim);
+    carryingHand(true, gripUmbrella);
+  }
   if (state?.pose === 'read') {
     ctx.fillStyle = ink('#567F79');
     ctx.fillRect(-5, -9 + bob, 11, 7);
@@ -669,7 +707,10 @@ export function drawResident(
     ctx.fillRect(7, -27 - rise, 4, 3);
     ctx.fillRect(12, -34 - rise, 4, 2);
   }
-  if (options.speech !== false) speak(ctx, resident, state);
+  if (options.speech !== false) {
+    if (gripUmbrella) ctx.translate(0, -UMBRELLA_LIFT);
+    speak(ctx, resident, state);
+  }
   ctx.restore();
 }
 

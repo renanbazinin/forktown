@@ -341,8 +341,14 @@ export function drawCommitStone(ctx: Ctx, x: number, y: number, night: boolean, 
 }
 
 // Screen-space warmth over the finished frame, never stronger than 0.05.
-export function drawGoldenHour(ctx: Ctx, width: number, height: number, minutes: number) {
-  const alpha = 0.05 * goldenHour(minutes);
+export function drawGoldenHour(
+  ctx: Ctx,
+  width: number,
+  height: number,
+  minutes: number,
+  clouds = 0,
+) {
+  const alpha = 0.05 * goldenHour(minutes) * (1 - clouds);
   if (alpha < 0.002) return;
   ctx.save();
   ctx.globalAlpha = alpha;

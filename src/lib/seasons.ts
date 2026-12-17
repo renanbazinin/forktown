@@ -177,6 +177,30 @@ export function flurryAt(day: number, minutes: number) {
   return Math.max(first, smooth((t - start) / 40) * (1 - smooth((t - start - 260) / 40)) * 0.7);
 }
 
+/** A shower lasts a few town hours. Keep its cloud front and drying time inside the day so
+ * the weather always meets the next day's forecast on a clear sky, even going into winter. */
+export function showerForDay(day: number) {
+  const date = yearDayAt(day);
+  const chance = date < SUMMER ? 0.62 : date < AUTUMN ? 0.24 : date < WINTER ? 0.68 : 0;
+  if (seedFraction('rain:' + day) >= chance) return;
+  const duration = 150 + 15 * (hash('duration:' + day) % 7);
+  const start = 60 + 15 * (hash('start:' + day) % Math.floor((1260 - duration) / 15));
+  return { start, end: start + duration, strength: 0.68 + 0.32 * seedFraction('downpour:' + day) };
+}
+
+const dry = { clouds: 0, rain: 0, wet: 0 };
+export function rainAt(day: number, minutes: number) {
+  const shower = showerForDay(day + Math.floor(minutes / 1440));
+  if (!shower) return dry;
+  const { start, end, strength } = shower;
+  const t = mod(minutes, 1440);
+  return {
+    clouds: ramp(t, start - 50, 60) * (1 - ramp(t, end - 5, 55)),
+    rain: strength * ramp(t, start, 24) * (1 - ramp(t, end - 30, 30)),
+    wet: ramp(t, start + 4, 44) * (1 - ramp(t, end, 105)),
+  };
+}
+
 export type TownSeason = {
   /** The absolute town day, for seeds that should differ between years. */
   day: number;

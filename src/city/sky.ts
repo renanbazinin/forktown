@@ -16,10 +16,12 @@ export function drawSky(
   height: number,
   day: number,
   minutes: number,
+  clouds = 0,
 ) {
   const sky = townSkyAt(day, minutes);
   // Golden hour warms the low sky and the sun; the grass keeps its palette.
-  const glow = goldenHour(minutes);
+  const glow = goldenHour(minutes) * (1 - clouds);
+  const clear = 1 - clouds * 0.94;
   const stop = (dark: number[], light: number[], warm: number[] = dark, amount = 0) =>
     rgb(mixRgb(mixRgb(dark, light, sky.daylight), warm, amount * glow));
   ctx.save();
@@ -31,7 +33,7 @@ export function drawSky(
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, width, height);
   for (const star of stars) {
-    ctx.globalAlpha = (1 - sky.daylight) * (0.12 + star.bright * 0.065);
+    ctx.globalAlpha = clear * (1 - sky.daylight) * (0.12 + star.bright * 0.065);
     ctx.fillStyle = '#E6EAD3';
     ctx.fillRect(Math.round(star.x * width), Math.round(star.y * height * 0.72), 1.5, 1.5);
   }
@@ -48,19 +50,20 @@ export function drawSky(
     const halo = ctx.createRadialGradient(x, y, radius, x, y, radius * 3.5);
     halo.addColorStop(0, kind === 'sun' ? '#F1D79722' : '#DCE5CD0B');
     halo.addColorStop(1, '#DCE5CD00');
-    ctx.globalAlpha = body.opacity * (kind === 'sun' ? 1 : sky.illumination);
+    const opacity = body.opacity * clear;
+    ctx.globalAlpha = opacity * (kind === 'sun' ? 1 : sky.illumination);
     ctx.fillStyle = halo;
     ctx.fillRect(x - radius * 4, y - radius * 4, radius * 8, radius * 8);
     // Two-pixel bands echo the town's small sprites without a harsh outline.
     for (let row = -radius; row < radius; row += 2) {
       const unitY = (row + 1) / radius;
       const edge = Math.sqrt(Math.max(0, 1 - unitY * unitY));
-      ctx.globalAlpha = body.opacity * (kind === 'sun' ? 0.72 : 0.07);
+      ctx.globalAlpha = opacity * (kind === 'sun' ? 0.72 : 0.07);
       ctx.fillStyle = light;
       ctx.fillRect(Math.round(x - edge * radius), y + row, Math.round(edge * radius * 2), 2);
       if (kind === 'moon') {
         const [left, right] = moonSlice(sky.moonPhase, unitY);
-        ctx.globalAlpha = body.opacity * 0.78;
+        ctx.globalAlpha = opacity * 0.78;
         ctx.fillRect(
           Math.round(x + left * radius),
           y + row,
@@ -73,5 +76,5 @@ export function drawSky(
   // Stars are already down, so the ridge hides the lowest of them and the setting sun.
   drawHorizon(ctx, width, height, sky.daylight, minutes, snowCoverAt(yearDayAt(day, minutes)));
   ctx.restore();
-  return sky.sun;
+  return { ...sky.sun, opacity: sky.sun.opacity * clear };
 }
